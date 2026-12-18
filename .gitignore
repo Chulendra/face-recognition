@@ -1,0 +1,24 @@
+# Secrets
+.env
+*.key
+
+# Model weights and converted models (large, licence-restricted)
+models/
+weights/
+*.pth
+*.onnx
+*.bin
+third_party/
+
+# Biometric data must never be committed
+data/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# IDE (workspace-specific)
+.idea/workspace.xml
+.idea/misc.xml

@@ -1,0 +1,13 @@
+# Runtime (inference service)
+openvino==2026.5.1
+opencv-python-headless==5.1.0.95
+numpy==2.5.5
+fastapi==0.168.3
+uvicorn[standard]==0.58.0
+python-multipart==0.0.37
+pydantic==2.14.4
+pydantic-settings==2.16.4
+cryptography==51.0.1
+psycopg[binary]==3.3.10
+psycopg-pool==3.3.4
+redis==8.2.1

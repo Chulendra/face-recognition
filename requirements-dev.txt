@@ -1,0 +1,15 @@
+-r requirements.txt
+
+# Offline model export + quantization (Phase 1). CPU wheels:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+torch==2.16.0
+torchvision==0.29.2
+onnx==1.24.0
+onnxscript==0.7.2
+nncf==3.5.0
+
+# Tests and load testing
+pytest==9.2.0
+httpx==0.29.0
+fakeredis==2.41.0
+locust==2.48.0
