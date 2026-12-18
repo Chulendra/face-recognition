@@ -14,8 +14,9 @@ facerec/
   pipeline.py       decode -> letterbox -> RetinaFace -> NMS -> align -> batched MagFace -> quality gate
   service.py        recognize / enroll / delete + structured per-stage latency logs
   api.py            FastAPI: POST /recognize, POST /enroll, DELETE /persons/{id}, WS /stream, GET /health
-  vision/           OpenVINO wrapper, detector decode, 5-point alignment, embedder
-scripts/            export_*, convert_models (FP16/INT8), evaluate_embedder, bench_pipeline, manage
+  vision/           OpenVINO wrapper, detectors (RetinaFace, SCRFD), 5-point alignment, embedder
+scripts/            export_* (RetinaFace, SCRFD, MagFace), convert_models (FP16/INT8), evaluate_embedder,
+                    bench_pipeline, manage; scrfd_net.py = SCRFD in plain PyTorch (no mmdet)
 sql/schema.sql      face_encodings table
 loadtest/           locustfile
 ```
@@ -44,6 +45,33 @@ benchmark_app -m models/ir/retinaface_mnet025_640_int8.xml -d CPU -hint latency
 benchmark_app -m models/ir/magface_iresnet50_fp16.xml -d CPU -hint latency -shape "input[1,3,112,112]"
 python scripts/bench_pipeline.py data/samples            # per-stage p50/p95/p99 of the full pipeline
 ```
+
+### Alternative detector: SCRFD
+
+`FACEREC_DETECTOR_MODEL` accepts either detector family. `FACEREC_DETECTOR_TYPE=auto` (the default) identifies the
+family from the model's output heads. The official InsightFace `.pth` files export without mmdetection: the
+network is rebuilt from the config embedded in each checkpoint (`scripts/scrfd_net.py`) and loaded strictly.
+
+```bash
+python scripts/export_scrfd.py --weights models/SCRFD_2.5G_KPS.pth          # -> models/onnx/scrfd_2.5g_kps_640.onnx
+python scripts/convert_models.py fp16 models/onnx/scrfd_2.5g_kps_640.onnx
+python scripts/convert_models.py int8-detector models/onnx/scrfd_2.5g_kps_640.onnx --calib data/calib
+# .env: FACEREC_DETECTOR_MODEL=models/ir/scrfd_2.5g_kps_640_int8.xml
+```
+
+**Recognition needs the `*_KPS` checkpoints**, because the 5-point landmarks drive alignment. The plain
+`SCRFD_500M` / `SCRFD_2.5G` files have no landmark head. They export and benchmark, but the service refuses to
+start with them. SCRFD's scores are lower than RetinaFace's by design, so its default score threshold is 0.5
+(RetinaFace's is 0.6).
+
+| Detector (640x640, benchmark_app median) | FP16 | INT8 | LFW subject found | INT8 vs FP16 box IoU |
+| :--- | ---: | ---: | ---: | ---: |
+| RetinaFace MobileNet0.25 | 5.1 ms | 3.9 ms | 2396/2396 | n/a |
+| SCRFD-500M (box-only) | 5.4 ms | 4.0 ms | 2396/2396 | 0.986 |
+| SCRFD-2.5G (box-only) | 12.0 ms | 6.0 ms | 2396/2396 | 0.987 |
+
+LFW is too easy to separate the detectors. Compare them on your own camera frames, where SCRFD's advantage on
+small and angled faces would show.
 
 Checkpoints are loaded with `torch.load(weights_only=True)`. Legacy pre-1.6 files (`mobilenet0.25_Final.pth`,
 `magface_epoch_00025.pth`) are first scanned without being executed, and are loaded only if they import nothing

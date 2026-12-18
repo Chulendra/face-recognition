@@ -14,6 +14,8 @@ class Settings(BaseSettings):
 
     # --- Models -----------------------------------------------------------------
     detector_model: Path = Path("models/ir/retinaface_mnet025_640_int8.xml")
+    # "auto" reads the family from the model outputs; or force "retinaface" / "scrfd".
+    detector_type: str = "auto"
     embedder_model: Path = Path("models/ir/magface_iresnet100_int8.xml")
     # Stored with every record; embeddings from a different model are never mixed into the matrix.
     model_version: str = "magface-iresnet100-int8-v1"
@@ -22,7 +24,8 @@ class Settings(BaseSettings):
     ov_num_threads: int | None = None
 
     # --- Detection ----------------------------------------------------------------
-    det_score_threshold: float = 0.6
+    # None = the family default (RetinaFace 0.6, SCRFD 0.5: SCRFD's quality-focal scores run lower).
+    det_score_threshold: float | None = None
     det_nms_threshold: float = 0.4
     det_pre_nms_topk: int = 750
     det_max_faces: int = 20

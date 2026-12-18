@@ -67,6 +67,8 @@ class FacePipeline:
             timer.marks.setdefault("align_ms", 0.0)
             timer.marks.setdefault("embed_ms", 0.0)
             return PipelineResult([], img.shape[:2], timer.marks)
+        if any(d.landmarks is None for d in detections):
+            raise RuntimeError("detector returned faces without landmarks; alignment is impossible")
         crops = np.stack([align_face(img, d.landmarks) for d in detections])
         timer.mark("align_ms")
         embeddings, norms = self.embedder.embed(crops)   # one batched call for all faces

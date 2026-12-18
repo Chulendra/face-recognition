@@ -6,6 +6,7 @@ FP16:
 
 INT8 (NNCF PTQ, 200-300 representative images):
     python scripts/convert_models.py int8-detector models/onnx/retinaface_mnet025_640.onnx --calib data/calib
+    python scripts/convert_models.py int8-detector models/onnx/scrfd_2.5g_kps_640.onnx --calib data/calib
     # MagFace calibrates on *aligned* crops; they're produced with the FP16 detector:
     python scripts/convert_models.py int8-embedder models/onnx/magface_iresnet50.onnx --calib data/calib \
         --detector models/ir/retinaface_mnet025_640_fp16.xml
@@ -70,17 +71,20 @@ def _quantize_and_save(model, samples: list[np.ndarray], out: Path, preset_name:
 
 
 def cmd_int8_detector(args) -> None:
-    from facerec.vision.detector import preprocess_for_detector
+    from facerec.vision.detector import detect_family, preprocess_for_detector, preprocess_for_scrfd
 
     model = _read_model(args.model)
     _, _, h, w = (d.get_length() for d in model.input(0).get_partial_shape())
-    samples = [preprocess_for_detector(img, w, h)[0] for img in _calib_images(args.calib, args.n)]
+    family = detect_family(model)
+    prep = preprocess_for_scrfd if family == "scrfd" else preprocess_for_detector
+    print(f"detector family: {family}")
+    samples = [prep(img, w, h)[0] for img in _calib_images(args.calib, args.n)]
     _quantize_and_save(model, samples, _out_path(args.model, "int8", args.out), args.preset)
 
 
 def cmd_int8_embedder(args) -> None:
     from facerec.vision.align import align_face
-    from facerec.vision.detector import RetinaFaceDetector
+    from facerec.vision.detector import create_detector
     from facerec.vision.embedder import preprocess_crops
 
     if args.aligned:   # calib dir already holds 112x112 aligned crops
@@ -88,7 +92,9 @@ def cmd_int8_embedder(args) -> None:
     else:
         if not args.detector:
             raise SystemExit("--detector is required unless --aligned is given")
-        det = RetinaFaceDetector(args.detector)
+        det = create_detector(args.detector)
+        if not det.has_landmarks:
+            raise SystemExit("--detector has no landmarks; use a keypoint detector to make aligned crops")
         crops = []
         for img in _calib_images(args.calib, args.n * 2):
             faces = det.detect(img)

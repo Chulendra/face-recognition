@@ -29,18 +29,23 @@ def build_service(settings: Settings) -> tuple[FaceService, Callable[[], None]]:
     from facerec.pipeline import FacePipeline
     from facerec.repository import InMemoryRepository, PostgresRepository
     from facerec.sync import CacheSync
-    from facerec.vision.detector import RetinaFaceDetector
+    from facerec.vision.detector import create_detector
     from facerec.vision.embedder import MagFaceEmbedder
 
     if settings.master_keys is None:
         raise RuntimeError("FACEREC_MASTER_KEYS is not set (generate one with scripts/manage.py gen-key)")
     crypto = EmbeddingCrypto.from_spec(settings.master_keys.get_secret_value(), settings.active_key_version)
 
-    detector = RetinaFaceDetector(
-        settings.detector_model, device=settings.device, num_threads=settings.ov_num_threads,
+    detector = create_detector(
+        settings.detector_model, settings.detector_type, device=settings.device, num_threads=settings.ov_num_threads,
         score_threshold=settings.det_score_threshold, nms_threshold=settings.det_nms_threshold,
         pre_nms_topk=settings.det_pre_nms_topk, max_faces=settings.det_max_faces,
         min_face_px=settings.det_min_face_px)
+    if not detector.has_landmarks:
+        raise RuntimeError(
+            f"detector {settings.detector_model} ({detector.family}) has no 5-point landmarks, so faces cannot "
+            "be aligned for recognition. Use a keypoint model (RetinaFace, or SCRFD *_KPS).")
+    log.info("detector: %s %dx%d (%s)", detector.family, detector.width, detector.height, settings.detector_model)
     embedder = MagFaceEmbedder(
         settings.embedder_model, device=settings.device, num_threads=settings.ov_num_threads,
         input_bgr=settings.embed_input_bgr, scale=settings.embed_input_scale,

@@ -29,12 +29,12 @@ def main() -> None:
 
     from facerec.config import get_settings
     from facerec.pipeline import FacePipeline
-    from facerec.vision.detector import RetinaFaceDetector
+    from facerec.vision.detector import create_detector
     from facerec.vision.embedder import MagFaceEmbedder
 
     s = get_settings()
     pipe = FacePipeline(
-        RetinaFaceDetector(s.detector_model, device=s.device, num_threads=s.ov_num_threads,
+        create_detector(s.detector_model, s.detector_type, device=s.device, num_threads=s.ov_num_threads,
                            score_threshold=s.det_score_threshold),
         MagFaceEmbedder(s.embedder_model, device=s.device, num_threads=s.ov_num_threads),
         s.quality_threshold)

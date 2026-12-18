@@ -37,8 +37,10 @@ def load_crops(root: Path, detector_path: Path | None, aligned: bool, pick: str 
 
     det = None
     if not aligned:
-        from facerec.vision.detector import RetinaFaceDetector
-        det = RetinaFaceDetector(detector_path, score_threshold=0.5)
+        from facerec.vision.detector import create_detector
+        det = create_detector(detector_path)
+        if not det.has_landmarks:
+            raise SystemExit(f"{detector_path} has no landmarks; use a keypoint detector to align faces")
     crops, labels, no_face = [], [], 0
     for ident_dir in sorted(p for p in root.iterdir() if p.is_dir()):
         for p in sorted(ident_dir.iterdir()):
