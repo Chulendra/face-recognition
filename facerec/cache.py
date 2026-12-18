@@ -94,10 +94,12 @@ class EmbeddingCache:
         q = np.asarray(queries, np.float32).reshape(-1, EMBEDDING_DIM)
         if len(snap.person_ids) == 0 or q.shape[0] == 0:
             return [None] * q.shape[0]
-        scores = q @ snap.matrix.T                     # (k, N)
-        best = np.argmax(scores, axis=1)
+        # (N, k) = M @ q.T, not q @ M.T: same maths, but OpenBLAS parallelises the short-and-wide
+        # q @ M.T badly on many-core CPUs (measured 10 ms vs 0.55 ms for k=5, N=10k).
+        scores = snap.matrix @ q.T
+        best = np.argmax(scores, axis=0)
         out: list[Match | None] = []
         for row, col in enumerate(best):
-            sim = float(scores[row, col])
+            sim = float(scores[col, row])
             out.append(Match(snap.person_ids[col], sim) if sim >= threshold else None)
         return out
