@@ -15,6 +15,7 @@ from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadF
 from starlette.concurrency import run_in_threadpool
 
 from facerec.config import Settings, get_settings
+from facerec.fetch import ImageFetcher, ImageFetchError
 from facerec.service import EnrollmentError, FaceService
 from facerec.vision.preprocess import ImageDecodeError
 
@@ -85,6 +86,7 @@ def create_app(service: FaceService | None = None, settings: Settings | None = N
         else:
             app.state.service = service
         yield
+        fetcher.close()
         if shutdown:
             shutdown()
 
@@ -117,10 +119,33 @@ def create_app(service: FaceService | None = None, settings: Settings | None = N
         except ImageDecodeError as exc:
             raise HTTPException(400, str(exc)) from exc
 
+    fetcher = ImageFetcher(settings.max_upload_bytes, settings.url_fetch_timeout,
+                           settings.url_fetch_allowed_hosts, settings.url_fetch_allow_private)
+
+    def fetch_all(urls: list[str]) -> list[bytes]:
+        out = []
+        for i, url in enumerate(urls):
+            try:
+                out.append(fetcher.fetch(url))
+            except ImageFetchError as exc:
+                raise HTTPException(422, f"image_urls[{i}]: {exc}") from exc
+        return out
+
     @app.post("/enroll", dependencies=[Depends(require_admin)])
-    async def enroll(person_id: str = Form(...), images: list[UploadFile] = File(...),
+    async def enroll(person_id: str = Form(...), images: list[UploadFile] = File(default=[]),
+                     image_urls: list[str] = Form(default=[]),
                      service: FaceService = Depends(svc)) -> dict:
+        """Enroll from uploaded files (`images`), image URLs (`image_urls`), or both."""
+        image_urls = [u.strip() for u in image_urls if u.strip()]
+        if image_urls and not settings.url_fetch_enabled:
+            raise HTTPException(422, "enrollment from image URLs is disabled")
+        if len(image_urls) > settings.url_fetch_max_urls:
+            raise HTTPException(422, f"at most {settings.url_fetch_max_urls} image URLs per request")
+        if not images and not image_urls:
+            raise HTTPException(422, "provide at least one file in 'images' or URL in 'image_urls'")
         payloads = [await read_upload(f) for f in images]
+        if image_urls:
+            payloads += await run_in_threadpool(fetch_all, image_urls)
         try:
             return await run_in_threadpool(service.enroll, person_id, payloads)
         except ImageDecodeError as exc:

@@ -56,6 +56,15 @@ class Settings(BaseSettings):
     # Required on /enroll and DELETE /persons when set (header X-API-Key).
     admin_api_key: SecretStr | None = None
     max_upload_bytes: int = Field(default=8 * 1024 * 1024)
+
+    # --- Enrollment from image URLs ------------------------------------------------------
+    url_fetch_enabled: bool = True
+    url_fetch_timeout: float = 5.0
+    url_fetch_max_urls: int = 10
+    # Optional allowlist, e.g. ["cdn.example.com", "hr.example.com"] (subdomains included). Empty = any public host.
+    url_fetch_allowed_hosts: list[str] = Field(default_factory=list)
+    # Only for trusted internal image servers: permits private/loopback IPs (weakens SSRF protection).
+    url_fetch_allow_private: bool = False
     log_level: str = "INFO"
 
 

@@ -67,12 +67,26 @@ uvicorn --factory facerec.api:create_app --host 0.0.0.0 --port 8000 --workers 1
 | Endpoint | Body | Notes |
 | :--- | :--- | :--- |
 | `POST /recognize` | multipart `image` (raw JPEG) | Returns faces with box, quality, match, and `timings_ms` |
-| `POST /enroll` | multipart `person_id` + one or more `images` | `X-API-Key` header. Uses the largest face in each image and averages the templates. |
+| `POST /enroll` | form `person_id` + uploaded `images` and/or `image_urls` | `X-API-Key` header. Uses the largest face in each image and averages the templates. |
 | `DELETE /persons/{id}` | none | `X-API-Key` |
 | `WS /stream` | binary JPEG frames | 1-slot latest-frame buffer; results include `dropped_frames` |
 | `GET /health` | none | faces loaded, sync version, model version |
 
 Bulk enrollment: `python scripts/manage.py enroll-dir data/people` (`<person_id>/<images>`).
+
+Enrollment by URL (repeat `image_urls` for several; it can be mixed with uploaded files):
+
+```bash
+curl -H "X-API-Key: $KEY" -F person_id=john_doe      -F image_urls=https://cdn.example.com/john1.jpg -F image_urls=https://cdn.example.com/john2.jpg      http://127.0.0.1:8000/enroll
+```
+
+URL fetching is guarded against SSRF:
+
+* Only `http`/`https`, and no credentials in the URL.
+* Every resolved IP is checked when the connection opens, including after each redirect. Loopback, private,
+  link-local/metadata (`169.254.169.254`) and reserved ranges are refused, which also defeats DNS rebinding.
+* TLS certificates are verified. Limits: 8 MB, 5 s, 3 redirects, 10 URLs per request.
+* Lock it down further with `FACEREC_URL_FETCH_ALLOWED_HOSTS`, or turn it off with `FACEREC_URL_FETCH_ENABLED=false`.
 
 ## 4. Calibrate, audit, load test (Phase 4)
 
