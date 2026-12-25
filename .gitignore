@@ -20,5 +20,4 @@ __pycache__/
 .pytest_cache/
 
 # IDE (workspace-specific)
-.idea/workspace.xml
-.idea/misc.xml
+.idea/
